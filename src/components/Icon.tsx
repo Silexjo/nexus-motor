@@ -1,0 +1,100 @@
+import {
+  Bell,
+  Calendar,
+  CalendarDays,
+  Camera,
+  Car,
+  ChartLine,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  ClipboardList,
+  Clock,
+  Ellipsis,
+  FileText,
+  Gauge,
+  Handshake,
+  Hourglass,
+  Info,
+  KeyRound,
+  LayoutDashboard,
+  MessageSquare,
+  Moon,
+  Package,
+  Phone,
+  Plus,
+  Receipt,
+  RotateCcw,
+  Search,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Stethoscope,
+  Sun,
+  TriangleAlert,
+  UserRound,
+  Wrench,
+  X,
+  type LucideProps,
+} from "lucide-react";
+import type { ComponentType } from "react";
+
+const ICONS = {
+  Bell,
+  Calendar,
+  CalendarDays,
+  Camera,
+  Car,
+  ChartLine,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  ClipboardList,
+  Clock,
+  Ellipsis,
+  FileText,
+  Gauge,
+  Handshake,
+  Hourglass,
+  Info,
+  KeyRound,
+  LayoutDashboard,
+  MessageSquare,
+  Moon,
+  Package,
+  Phone,
+  Plus,
+  Receipt,
+  RotateCcw,
+  Search,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Stethoscope,
+  Sun,
+  TriangleAlert,
+  UserRound,
+  Wrench,
+  X,
+} satisfies Record<string, ComponentType<LucideProps>>;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({
+  name,
+  size = 20,
+  strokeWidth = 1.75,
+  className = "ic",
+}: {
+  name: string;
+  size?: number;
+  strokeWidth?: number;
+  className?: string;
+}) {
+  const C = ICONS[name as IconName] ?? Info;
+  return <C size={size} strokeWidth={strokeWidth} className={className} aria-hidden="true" />;
+}
