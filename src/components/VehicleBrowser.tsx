@@ -5,7 +5,6 @@ import { Icon } from "./Icon";
 import { VehicleCard } from "./VehicleCard";
 import { PageHeader } from "./Shell";
 import { matchesQuery, matchesTile, useStore, type TileId } from "@/lib/store";
-import { MECHANICS } from "@/lib/stages";
 import { useUi } from "@/lib/ui";
 import type { Vehicle } from "@/lib/types";
 
@@ -36,7 +35,8 @@ export function VehicleBrowser({
   showDate?: boolean;
   showTiles?: boolean;
 }) {
-  const { vehicles } = useStore();
+  const { vehicles, settings } = useStore();
+  const MECHANICS = settings.workshop.mechanics;
   const { openVehicle, openWizard } = useUi();
   const [q, setQ] = useState("");
   const [tile, setTile] = useState<TileId>("all");
@@ -76,7 +76,7 @@ export function VehicleBrowser({
             Filtrer
             {filtering && <span className="fdot" />}
           </button>
-          <button className="sbtn dark hide-m" onClick={openWizard}>
+          <button className="sbtn dark hide-m" onClick={() => openWizard()}>
             <Icon name="Plus" size={22} />
             Nouveau véhicule
           </button>

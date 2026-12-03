@@ -54,7 +54,13 @@ export function CarImage({
   );
 }
 
-export function VehicleImage({ v, className = "" }: { v: Vehicle; className?: string }) {
+export function VehicleImage({
+  v,
+  className = "",
+}: {
+  v: Pick<Vehicle, "brand" | "model" | "year" | "type" | "color">;
+  className?: string;
+}) {
   return (
     <CarImage
       type={typeOf(v)}

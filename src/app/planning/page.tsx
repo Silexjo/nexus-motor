@@ -2,19 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/Shell";
+import { Icon } from "@/components/Icon";
+import { addDays, fmtDateLong, today } from "@/lib/dates";
 import { VehicleImage } from "@/components/CarImage";
-import { MECHANICS } from "@/lib/stages";
 import { useStore } from "@/lib/store";
 import { useUi } from "@/lib/ui";
 
-const START = 8;
-const END = 18;
 const hh = (h: number) => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
 
 export default function PlanningPage() {
-  const { vehicles } = useStore();
+  const { vehicles, settings } = useStore();
+  const MECHANICS = settings.workshop.mechanics;
   const { openVehicle } = useUi();
   const [nowH, setNowH] = useState<number | null>(null);
+  const [day, setDay] = useState(today());
+  const START = settings.workshop.openHour;
+  const END = Math.max(START + 1, settings.workshop.closeHour);
+  const onDay = (v: { day?: string }) => (v.day ?? today()) === day;
+  const unplanned = vehicles.filter((v) => onDay(v) && !v.slot && v.stage !== "cloture");
 
   useEffect(() => {
     const tick = () => {
@@ -27,16 +32,30 @@ export default function PlanningPage() {
   }, []);
 
   const pos = (h: number) => ((Math.min(Math.max(h, START), END) - START) / (END - START)) * 100;
-  const showNow = nowH !== null && nowH >= START && nowH <= END;
+  const showNow = day === today() && nowH !== null && nowH >= START && nowH <= END;
 
   return (
     <>
-      <PageHeader title="Planning" showDate />
+      <PageHeader title="Planning" />
       <div className="pad" style={{ marginTop: 24 }}>
         <section className="card" aria-label="Planning de la journée par mécanicien">
           <div className="card-h">
-            <h3>Journée en cours</h3>
-            <span className="muted" style={{ fontSize: 13 }}>Un bloc = un véhicule sur son créneau</span>
+            <div className="row">
+              <button className="btn btn-secondary btn-sm" aria-label="Jour précédent" onClick={() => setDay(addDays(day, -1))}>
+                <Icon name="ChevronLeft" size={16} />
+              </button>
+              <h3 style={{ textTransform: "capitalize", minWidth: 220, textAlign: "center" }}>{fmtDateLong(day)}</h3>
+              <button className="btn btn-secondary btn-sm" aria-label="Jour suivant" onClick={() => setDay(addDays(day, 1))}>
+                <Icon name="ChevronRight" size={16} />
+              </button>
+              {day !== today() && (
+                <button className="btn btn-ghost btn-sm" onClick={() => setDay(today())}>
+                  Aujourd&apos;hui
+                </button>
+              )}
+              <input className="input sm" type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Choisir un jour" style={{ width: 150 }} />
+            </div>
+            <span className="muted" style={{ fontSize: 13 }}>Un bloc = un véhicule sur son créneau · cliquez pour modifier</span>
           </div>
           <div className="card-b tline">
             <div className="tl-in">
@@ -51,7 +70,7 @@ export default function PlanningPage() {
                   <div className="lab">{m}</div>
                   <div className="tl-track">
                     {vehicles
-                      .filter((v) => v.mech === m && v.slot && v.stage !== "cloture")
+                      .filter((v) => v.mech === m && v.slot && v.stage !== "cloture" && onDay(v))
                       .map((v) => {
                         const [a, b] = v.slot as [number, number];
                         const left = pos(a);
@@ -88,6 +107,20 @@ export default function PlanningPage() {
             </div>
           </div>
         </section>
+        {unplanned.length > 0 && (
+          <section className="card mt">
+            <div className="card-h">
+              <h3>Sans créneau ce jour</h3>
+            </div>
+            <div className="card-b row">
+              {unplanned.map((v) => (
+                <button key={v.id} className="btn btn-secondary btn-sm" onClick={() => openVehicle(v.id)}>
+                  {v.brand} {v.model} · {v.plate}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </>
   );

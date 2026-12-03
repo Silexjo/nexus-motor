@@ -42,4 +42,11 @@ export interface Vehicle {
   amount: number;
   isNew?: boolean;
   log: LogEntry[];
+  /** Liens vers le client, la fiche véhicule et les documents */
+  clientId?: string;
+  carId?: string;
+  quoteId?: string;
+  invoiceId?: string;
+  /** Jour du rendez-vous (AAAA-MM-JJ) */
+  day?: string;
 }

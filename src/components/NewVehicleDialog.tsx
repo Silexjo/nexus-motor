@@ -8,23 +8,31 @@ import { CAR_COLORS, CAR_TYPES } from "@/lib/car-svg";
 import { useStore } from "@/lib/store";
 import { useUi } from "@/lib/ui";
 import { findVehicleImage, imageKey, imageModels, labelOf } from "@/lib/vehicle-images";
+import { usePlateLookup } from "@/lib/usePlate";
+import { findCarByPlate } from "@/lib/engine";
 
 /** Assistant « Nouveau véhicule » avec saisie rapide (ex. « Ford Focus phase II 2008 »). */
 export function NewVehicleDialog() {
-  const { closeWizard, openVehicle } = useUi();
-  const { addVehicle, notify } = useStore();
+  const { closeWizard, openVehicle, wizardCarId } = useUi();
+  const { addVehicle, notify, db } = useStore();
+  const { lookup, busy } = usePlateLookup();
+  const known = wizardCarId ? db.cars.find((c) => c.id === wizardCarId) : undefined;
+  const knownOwner = known ? db.clients.find((c) => c.id === known.clientId) : undefined;
   const ref = useRef<HTMLDivElement>(null);
 
   const [quick, setQuick] = useState("");
-  const [brand, setBrand] = useState("");
-  const [model, setModel] = useState("");
-  const [year, setYear] = useState<number | undefined>();
+  const [brand, setBrand] = useState(known?.brand ?? "");
+  const [model, setModel] = useState(known?.model ?? "");
+  const [year, setYear] = useState<number | undefined>(known?.year);
+  const [carId, setCarId] = useState<string | undefined>(known?.id);
+  const [clientId, setClientId] = useState<string | undefined>(knownOwner?.id);
+  const [extra, setExtra] = useState<{ vin?: string; version?: string; source?: string }>({});
   const [phase, setPhase] = useState<number | undefined>();
-  const [color, setColor] = useState<(typeof CAR_COLORS)[number]>(CAR_COLORS[1]);
-  const [client, setClient] = useState("");
-  const [phone, setPhone] = useState("");
-  const [plate, setPlate] = useState("");
-  const [km, setKm] = useState("");
+  const [color, setColor] = useState<(typeof CAR_COLORS)[number]>(CAR_COLORS.find((c) => c[1] === known?.color) ?? CAR_COLORS[1]);
+  const [client, setClient] = useState(knownOwner?.name ?? "");
+  const [phone, setPhone] = useState(knownOwner?.phone ?? "");
+  const [plate, setPlate] = useState(known?.plate ?? "");
+  const [km, setKm] = useState(known ? String(known.km) : "");
   const [request, setRequest] = useState("");
   const [errors, setErrors] = useState<{ vehicle?: string }>({});
 
@@ -63,6 +71,42 @@ export function NewVehicleDialog() {
     setPhase(p.phase ?? undefined);
   }
 
+  /** Plaque déjà connue : on reprend la fiche et le propriétaire ; sinon on interroge le service d'identification. */
+  async function identify() {
+    const existing = findCarByPlate(db, plate);
+    if (existing) {
+      const owner = db.clients.find((c) => c.id === existing.clientId);
+      setBrand(existing.brand);
+      setModel(existing.model);
+      setYear(existing.year);
+      setCarId(existing.id);
+      setColor(CAR_COLORS.find((c) => c[1] === existing.color) ?? color);
+      setKm(String(existing.km));
+      if (owner) {
+        setClient(owner.name);
+        setPhone(owner.phone);
+        setClientId(owner.id);
+      }
+      notify(`Véhicule déjà connu : ${existing.brand} ${existing.model}${owner ? ` de ${owner.name}` : ""}`, "ok");
+      return;
+    }
+    const r = await lookup(plate);
+    if (!r.found) return notify(r.message ?? "Plaque non trouvée", "bad");
+    const b = BRANDS.find((x) => x.toLowerCase() === (r.brand ?? "").toLowerCase()) ?? r.brand ?? "";
+    setBrand(b);
+    setModel(r.model ?? "");
+    setYear(r.firstReg ? Number(r.firstReg.slice(0, 4)) : undefined);
+    setExtra({ vin: r.vin, version: r.version, source: `${r.source} · ${new Date().toLocaleDateString("fr-FR")}` });
+    notify(`Identifié : ${r.brand ?? ""} ${r.model ?? ""} ${r.version ?? ""}`.trim(), "ok");
+  }
+
+  function onClientName(name: string) {
+    setClient(name);
+    const c = db.clients.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+    setClientId(c?.id);
+    if (c && !phone) setPhone(c.phone);
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!brand || !model.trim()) {
@@ -82,6 +126,9 @@ export function NewVehicleDialog() {
       plate,
       km: Number(km.replace(/\D/g, "")) || 0,
       request,
+      clientId,
+      carId,
+      ...extra,
     });
     notify(`${v.brand} ${v.model} ajouté à l'atelier`, "ok");
     closeWizard();
@@ -214,7 +261,13 @@ export function NewVehicleDialog() {
               </div>
               <div className="field">
                 <label htmlFor="plate">Immatriculation</label>
-                <input id="plate" className="input" value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="AB-123-CD" />
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input id="plate" className="input mono" value={plate} onChange={(e) => { setPlate(e.target.value.toUpperCase()); setCarId(undefined); }} placeholder="AB-123-CD" />
+                  <button type="button" className="btn btn-secondary" onClick={identify} disabled={busy || plate.replace(/[^A-Za-z0-9]/g, "").length < 5} title="Retrouver le véhicule par sa plaque">
+                    <Icon name="ScanSearch" size={18} />
+                    {busy ? "…" : "Identifier"}
+                  </button>
+                </div>
               </div>
               <div className="field">
                 <label htmlFor="km">Kilométrage</label>
@@ -222,7 +275,13 @@ export function NewVehicleDialog() {
               </div>
               <div className="field">
                 <label htmlFor="client">Client</label>
-                <input id="client" className="input" value={client} onChange={(e) => setClient(e.target.value)} placeholder="Nom ou société" />
+                <input id="client" className="input" list="client-list" value={client} onChange={(e) => onClientName(e.target.value)} placeholder="Nom ou société" />
+                <datalist id="client-list">
+                  {db.clients.map((c) => (
+                    <option key={c.id} value={c.name} />
+                  ))}
+                </datalist>
+                {clientId && <small className="muted">Client existant : la fiche sera reliée.</small>}
               </div>
               <div className="field">
                 <label htmlFor="phone">Téléphone</label>
